@@ -18,10 +18,10 @@ Si npm indica que bloqueó el script de instalación de Electron, autorízalo co
 
 ## Publicar la versión web en Vercel
 
-La versión web conserva proyectos, cotizaciones, ajustes y opiniones en una base PostgreSQL persistente de Supabase. Vercel aloja la aplicación; no se usa su sistema de archivos temporal para guardar información.
+La versión web conserva proyectos, cotizaciones, ajustes y opiniones en tablas independientes de Supabase PostgreSQL. Vercel aloja la aplicación; no se usa su sistema de archivos temporal para guardar información.
 
 1. Crea un proyecto en Supabase.
-2. En **SQL Editor**, ejecuta el contenido de `supabase/schema.sql`. La tabla habilita Row Level Security (RLS) y solo permite que una sesión autenticada lea o modifique su propia fila.
+2. En **SQL Editor**, ejecuta el contenido de `supabase/schema.sql`. Crea `solardesk_projects`, `solardesk_quotes`, `solardesk_feedback` y `solardesk_settings`, activa Row Level Security (RLS) y limita cada tabla a la cuenta autenticada.
 3. En Supabase, desactiva el registro público de usuarios y crea tu cuenta desde **Authentication → Users**; confirma el correo o acepta la invitación. Al abrir el enlace puedes definir la contraseña; desde el login también puedes solicitar un enlace para restablecerla. SolarDesk solo ofrece inicio de sesión, no registro.
 4. Importa la información existente si lo deseas: en la aplicación de escritorio exporta un respaldo; inicia sesión en la página y usa **Restaurar respaldo**. La importación reemplaza los datos de esa cuenta.
 5. Sube el repositorio a GitHub y crea un proyecto en Vercel conectado a ese repositorio. Vercel detecta Vite; la configuración de compilación también está en `vercel.json`.
@@ -57,4 +57,4 @@ Los cálculos son herramientas de estimación y apoyo; no reemplazan visita, dis
 
 ## Datos y privacidad
 
-En escritorio, los proyectos, cotizaciones, ajustes y opiniones se guardan en `solardesk-data.json` dentro de la carpeta de datos de usuario que Electron asigna a SolarDesk. En la web, se guardan en Supabase PostgreSQL en una fila protegida para la cuenta autenticada. Usa **Respaldar datos** en la pantalla Resumen para exportar una copia completa. En **Opiniones** puedes exportar por separado solo esos comentarios sin divulgar proyectos ni cotizaciones. Guarda los archivos exportados en un lugar seguro.
+En escritorio, los proyectos, cotizaciones, ajustes y opiniones se guardan en `solardesk-data.json` dentro de la carpeta de datos de usuario que Electron asigna a SolarDesk. En la web, se guardan en tablas separadas de Supabase PostgreSQL, protegidas por usuario mediante RLS. En una instalación existente que usaba `solardesk_user_data`, ejecuta también `supabase/migrations/20261223_section_user_data.sql` después del esquema para copiar el contenido a las nuevas tablas; la tabla antigua se conserva como respaldo. Usa **Respaldar datos** en la pantalla Resumen para exportar una copia completa. En **Opiniones** puedes exportar por separado solo esos comentarios sin divulgar proyectos ni cotizaciones. Guarda los archivos exportados en un lugar seguro.
