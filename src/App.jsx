@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Sidebar, { Icon } from './components/Sidebar.jsx';
+import LoginPage from './components/LoginPage.jsx';
+import PasswordSetupPage from './components/PasswordSetupPage.jsx';
 import ProjectTracker from './components/ProjectTracker.jsx';
 import QuoteBuilder from './components/QuoteBuilder.jsx';
 import SolarCalculator from './components/SolarCalculator.jsx';
@@ -10,6 +12,7 @@ import SettingsPage from './components/SettingsPage.jsx';
 import HelpPage from './components/HelpPage.jsx';
 import { EmptyState, StatusBadge, formatDate } from './components/shared.jsx';
 import { formatCurrency, formatQuoteTotals } from './utils/currency.js';
+import { isSupabaseConfigured, loadCloudData, saveCloudData, supabase } from './lib/supabase.js';
 
 const initialSettings = {
   country: 'Honduras',
@@ -22,7 +25,9 @@ const initialSettings = {
   theme: 'dark'
 };
 const initialData = { projects: [], quotes: [], feedback: [], settings: initialSettings };
-const storageKey = 'solardesk-data';
+const isDesktopApp = Boolean(window.solarDesk);
+const authAction = new URLSearchParams(window.location.hash.slice(1)).get('type')
+  || new URLSearchParams(window.location.search).get('type');
 
 function normalizeAppData(data) {
   if (!data || !Array.isArray(data.projects) || !Array.isArray(data.quotes)) {
@@ -50,18 +55,18 @@ function normalizeAppData(data) {
   };
 }
 
-async function loadSavedData() {
-  if (window.solarDesk) return normalizeAppData(await window.solarDesk.loadData());
-  const stored = localStorage.getItem(storageKey);
-  if (!stored) return initialData;
-  return normalizeAppData(JSON.parse(stored));
+async function loadSavedData(user) {
+  if (isDesktopApp) return normalizeAppData(await window.solarDesk.loadData());
+  if (!user) throw new Error('Inicia sesión para cargar tus datos.');
+  const cloudData = await loadCloudData(user.id);
+  return cloudData ? normalizeAppData(cloudData) : initialData;
 }
 
-async function saveData(data) {
+async function saveData(data, user) {
   const normalizedData = normalizeAppData(data);
-  if (window.solarDesk) return window.solarDesk.saveData(normalizedData);
-  localStorage.setItem(storageKey, JSON.stringify(normalizedData));
-  return { saved: true };
+  if (isDesktopApp) return window.solarDesk.saveData(normalizedData);
+  if (!user) throw new Error('No hay una sesión activa para guardar los datos.');
+  return saveCloudData(user.id, normalizedData);
 }
 
 function exportBackupInBrowser(data) {
@@ -96,7 +101,6 @@ function importBackupInBrowser() {
       if (!file) return resolve({ canceled: true });
       try {
         const data = normalizeAppData(JSON.parse(await file.text()));
-        localStorage.setItem(storageKey, JSON.stringify(data));
         resolve({ canceled: false, data });
       } catch (importError) {
         reject(importError);
@@ -111,25 +115,118 @@ function App() {
   const [data, setData] = useState(initialData);
   const [isReady, setIsReady] = useState(false);
   const [canPersist, setCanPersist] = useState(false);
+  const [user, setUser] = useState(null);
+  const [dataOwnerId, setDataOwnerId] = useState(null);
+  const [authReady, setAuthReady] = useState(isDesktopApp);
+  const [isPasswordSetup, setIsPasswordSetup] = useState(['invite', 'recovery'].includes(authAction));
+  const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const saveQueue = useRef(Promise.resolve());
 
   useEffect(() => {
-    loadSavedData()
-      .then((savedData) => {
-        setData(savedData);
-        setCanPersist(true);
+    if (isDesktopApp) {
+      loadSavedData(null)
+        .then((savedData) => {
+          setData(savedData);
+          setCanPersist(true);
+        })
+        .catch((loadError) => setError(`No se pudieron cargar tus datos. ${loadError.message}`))
+        .finally(() => setIsReady(true));
+      return undefined;
+    }
+    if (!isSupabaseConfigured) {
+      setError('La versión web no está configurada. Agrega las variables de Supabase en Vercel y vuelve a desplegar.');
+      setAuthReady(true);
+      setIsReady(true);
+      return undefined;
+    }
+
+    let isMounted = true;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!isMounted) return;
+      setUser(session?.user ?? null);
+      setAuthReady(true);
+    });
+    supabase.auth.getSession()
+      .then(({ data: { session }, error: sessionError }) => {
+        if (sessionError) throw sessionError;
+        if (!isMounted) return;
+        setUser(session?.user ?? null);
+        setAuthReady(true);
       })
-      .catch((loadError) => setError(`No se pudieron cargar tus datos. ${loadError.message}`))
-      .finally(() => setIsReady(true));
+      .catch((sessionError) => {
+        if (!isMounted) return;
+        setError(`No se pudo comprobar tu sesión. ${sessionError.message}`);
+        setAuthReady(true);
+      });
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
-    if (!isReady || !canPersist) return;
-    saveData(data)
-      .then(() => setError(''))
-      .catch((saveError) => setError(`No se pudieron guardar los cambios. ${saveError.message}`));
-  }, [data, isReady, canPersist]);
+    if (isDesktopApp || !authReady) return undefined;
+    if (!user) {
+      setData(initialData);
+      setCanPersist(false);
+      setDataOwnerId(null);
+      setIsReady(true);
+      setIsSaving(false);
+      return undefined;
+    }
+
+    let isCurrentUser = true;
+    setCanPersist(false);
+    setDataOwnerId(null);
+    setIsReady(false);
+    loadSavedData(user)
+      .then((savedData) => {
+        if (!isCurrentUser) return;
+        setData(savedData);
+        setDataOwnerId(user.id);
+        setCanPersist(true);
+        setError('');
+        setIsReady(true);
+      })
+      .catch((loadError) => {
+        if (!isCurrentUser) return;
+        setError(`No se pudieron cargar tus datos de la nube. ${loadError.message}`);
+      });
+    return () => {
+      isCurrentUser = false;
+    };
+  }, [authReady, user]);
+
+  useEffect(() => {
+    if (!isReady || !canPersist || (!isDesktopApp && (!user || dataOwnerId !== user.id))) return;
+    let isCurrentSave = true;
+    const timeoutId = window.setTimeout(() => {
+      setIsSaving(true);
+      saveQueue.current = saveQueue.current
+        .then(
+          () => saveData(data, user),
+          () => saveData(data, user)
+        )
+        .then(
+          () => {
+            if (!isCurrentSave) return;
+            setError('');
+            setIsSaving(false);
+          },
+          (saveError) => {
+            setError(`No se pudieron guardar tus cambios. ${saveError.message}`);
+            setIsSaving(false);
+          }
+        );
+    }, 0);
+    return () => {
+      isCurrentSave = false;
+      window.clearTimeout(timeoutId);
+    };
+  }, [data, isReady, canPersist, user, dataOwnerId]);
 
   useEffect(() => {
     if (!message) return undefined;
@@ -163,7 +260,7 @@ function App() {
   }));
   const saveQuote = (quote) => {
     setData((current) => ({ ...current, quotes: [quote, ...current.quotes] }));
-    setMessage('Cotización guardada correctamente.');
+    setMessage(isDesktopApp ? 'Cotización guardada correctamente.' : 'Cotización agregada; guardando en la nube...');
   };
 
   async function exportBackup() {
@@ -186,7 +283,9 @@ function App() {
       if (!result.canceled) {
         setData(result.data);
         setCanPersist(true);
-        setMessage('Respaldo restaurado. Los datos anteriores fueron reemplazados.');
+        setMessage(isDesktopApp
+          ? 'Respaldo restaurado. Los datos anteriores fueron reemplazados.'
+          : 'Respaldo importado; guardando los cambios en la nube...');
       }
     } catch (backupError) {
       setError(`No se pudo importar el respaldo. ${backupError.message}`);
@@ -208,6 +307,31 @@ function App() {
     }
   }
 
+  async function signIn(credentials) {
+    setError('');
+    const { error: signInError } = await supabase.auth.signInWithPassword(credentials);
+    if (signInError) throw signInError;
+  }
+
+  async function sendPasswordReset(email) {
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin
+    });
+    if (resetError) throw resetError;
+  }
+
+  async function setPassword(password) {
+    const { error: passwordError } = await supabase.auth.updateUser({ password });
+    if (passwordError) throw passwordError;
+    window.history.replaceState({}, document.title, `${window.location.pathname}${window.location.search}`);
+    setIsPasswordSetup(false);
+  }
+
+  async function signOut() {
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) setError(`No se pudo cerrar la sesión. ${signOutError.message}`);
+  }
+
   const pageNames = {
     dashboard: 'Resumen',
     projects: 'Proyectos',
@@ -220,15 +344,21 @@ function App() {
     help: 'Ayuda'
   };
 
+  if (!isDesktopApp && !isSupabaseConfigured) return <CloudSetupRequired />;
+  if (!isDesktopApp && !authReady) return <div className="app-shell" data-theme="dark"><div className="loading-card"><span className="spinner" /> Comprobando acceso...</div></div>;
+  if (!isDesktopApp && !user) return <LoginPage key="login" onLogin={signIn} onSendPasswordReset={sendPasswordReset} />;
+  if (!isDesktopApp && isPasswordSetup) return <PasswordSetupPage onSetPassword={setPassword} />;
+
   return (
     <div className="app-shell" data-theme={data.settings.theme}>
-      <Sidebar activePage={activePage} onNavigate={setActivePage} settings={data.settings} />
+      <Sidebar activePage={activePage} onNavigate={setActivePage} settings={data.settings} storageMode={isDesktopApp ? 'local' : 'cloud'} />
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumb"><span>SolarDesk</span><span className="crumb-divider">/</span><strong>{pageNames[activePage]}</strong></div>
           <div className="topbar-right">
-            <span className="save-state"><span className={`save-dot ${error ? 'is-error' : ''}`} />{error ? 'Error de guardado' : 'Guardado local'}</span>
+            <span className="save-state"><span className={`save-dot ${error ? 'is-error' : ''}`} />{error ? 'Error de guardado' : !isReady ? 'Cargando...' : isSaving ? 'Guardando...' : isDesktopApp ? 'Guardado local' : 'Guardado en la nube'}</span>
             <button className="theme-toggle" type="button" onClick={toggleTheme} disabled={!isReady} aria-label={data.settings.theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo noche'} title={data.settings.theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo noche'}><Icon name={data.settings.theme === 'dark' ? 'sun' : 'moon'} size={16} /><span>{data.settings.theme === 'dark' ? 'Modo claro' : 'Modo noche'}</span></button>
+            {!isDesktopApp && <button className="theme-toggle signout-toggle" type="button" onClick={signOut} title="Cerrar sesión"><Icon name="logout" size={16} /><span>Salir</span></button>}
             <button className="avatar" title="Abrir ajustes" onClick={() => setActivePage('settings')}>{getInitials(data.settings.engineerName || data.settings.companyName || 'Ingeniería')}</button>
           </div>
         </header>
@@ -239,13 +369,13 @@ function App() {
             <div className="loading-card"><span className="spinner" /> Cargando tus datos...</div>
           ) : (
             <>
-              {activePage === 'dashboard' && <Dashboard data={data} stats={stats} onNavigate={setActivePage} onExport={exportBackup} onImport={importBackup} />}
+              {activePage === 'dashboard' && <Dashboard data={data} stats={stats} storageMode={isDesktopApp ? 'local' : 'cloud'} onNavigate={setActivePage} onExport={exportBackup} onImport={importBackup} />}
               {activePage === 'projects' && <ProjectTracker projects={data.projects} onChange={updateProjects} onNotify={setMessage} />}
-              {activePage === 'quotes' && <QuoteBuilder onSave={saveQuote} quotes={data.quotes} currency={formatCurrency} defaultCurrency={data.settings.defaultCurrency} settings={data.settings} />}
+              {activePage === 'quotes' && <QuoteBuilder onSave={saveQuote} quotes={data.quotes} currency={formatCurrency} defaultCurrency={data.settings.defaultCurrency} settings={data.settings} storageMode={isDesktopApp ? 'local' : 'cloud'} />}
               {activePage === 'solar' && <SolarCalculator />}
               {activePage === 'electrical' && <ElectricalCalc />}
               {activePage === 'conversions' && <ConversionPage settings={data.settings} onUpdateSettings={updateSettings} onNotify={setMessage} />}
-              {activePage === 'feedback' && <FeedbackPage feedback={data.feedback} onAdd={addFeedback} onUpdateStatus={updateFeedbackStatus} onDelete={deleteFeedback} onExport={exportFeedback} onNotify={setMessage} />}
+              {activePage === 'feedback' && <FeedbackPage feedback={data.feedback} storageMode={isDesktopApp ? 'local' : 'cloud'} onAdd={addFeedback} onUpdateStatus={updateFeedbackStatus} onDelete={deleteFeedback} onExport={exportFeedback} onNotify={setMessage} />}
               {activePage === 'settings' && <SettingsPage settings={data.settings} onSave={updateSettings} onNotify={setMessage} onExport={exportBackup} onImport={importBackup} />}
               {activePage === 'help' && <HelpPage />}
             </>
@@ -257,7 +387,22 @@ function App() {
   );
 }
 
-function Dashboard({ data, stats, onNavigate, onExport, onImport }) {
+function CloudSetupRequired() {
+  return (
+    <main className="login-shell">
+      <section className="login-card">
+        <div className="login-brand"><span className="brand-mark"><Icon name="sun" size={21} strokeWidth={2.1} /></span><span>solar<span>desk</span></span></div>
+        <p className="eyebrow">CONFIGURACIÓN NECESARIA</p>
+        <h1>Conecta tu base de datos</h1>
+        <p className="login-description">La versión web no está configurada para guardar datos de forma segura. Configura Supabase y las variables de entorno de Vercel según la guía del proyecto.</p>
+        <div className="alert alert-error"><Icon name="alert" size={17} />No ingreses información de clientes hasta completar la configuración de la base de datos.</div>
+      </section>
+      <p className="login-footer">SolarDesk v1.0 · © Enrique</p>
+    </main>
+  );
+}
+
+function Dashboard({ data, stats, storageMode, onNavigate, onExport, onImport }) {
   const recentProjects = [...data.projects].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')).slice(0, 5);
   const greeting = new Intl.DateTimeFormat('es-HN', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
   return (
@@ -307,10 +452,10 @@ function Dashboard({ data, stats, onNavigate, onExport, onImport }) {
             <QuickLink icon="sun" title="Dimensionar sistema" detail="Paneles y producción estimada" onClick={() => onNavigate('solar')} />
             <QuickLink icon="bolt" title="Cálculo eléctrico" detail="Corriente y caída de tensión" onClick={() => onNavigate('electrical')} />
           </div>
-          <div className="tip-card"><span className="tip-icon"><Icon name="shield" size={17} /></span><div><strong>Trabaja con respaldo</strong><p>Tus datos se guardan en este equipo. Exporta un respaldo regularmente.</p></div></div>
+          <div className="tip-card"><span className="tip-icon"><Icon name="shield" size={17} /></span><div><strong>Trabaja con respaldo</strong><p>{storageMode === 'cloud' ? 'Tus datos se guardan en la base protegida de tu cuenta. Exporta respaldos periódicamente.' : 'Tus datos se guardan en este equipo. Exporta un respaldo regularmente.'}</p></div></div>
         </div>
       </section>
-      <p className="dashboard-footnote"><Icon name="lock" size={14} /> Tus proyectos y cotizaciones se guardan localmente en este dispositivo.</p>
+      <p className="dashboard-footnote"><Icon name="lock" size={14} />{storageMode === 'cloud' ? ' Tus proyectos y cotizaciones se guardan en la base de datos de tu cuenta.' : ' Tus proyectos y cotizaciones se guardan localmente en este dispositivo.'}</p>
     </div>
   );
 }

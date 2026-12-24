@@ -16,6 +16,7 @@ const paths = {
   upload: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" /></>,
   alert: <><path d="M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4m0 4h.01" /></>,
   lock: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
+  logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>,
   shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z" /><path d="m9 12 2 2 4-4" /></>,
   plus: <><path d="M12 5v14M5 12h14" /></>,
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
@@ -42,7 +43,7 @@ const tools = [
   { id: 'help', label: 'Ayuda', icon: 'book' }
 ];
 
-export default function Sidebar({ activePage, onNavigate, settings }) {
+export default function Sidebar({ activePage, onNavigate, settings, storageMode = 'local' }) {
   const displayName = settings.companyName.trim() || settings.engineerName.trim() || 'Ingeniería';
   const subtitle = settings.engineerName.trim() && settings.companyName.trim()
     ? settings.engineerName
@@ -63,7 +64,7 @@ export default function Sidebar({ activePage, onNavigate, settings }) {
         {tools.map((item) => <button key={item.id} className={`nav-item ${activePage === item.id ? 'active' : ''}`} onClick={() => onNavigate(item.id)}><Icon name={item.icon} size={19} /><span>{item.label}</span></button>)}
       </nav>
       <div className="sidebar-bottom">
-        <div className="offline-card"><span className="online-dot" /><div><strong>Modo local</strong><small>Solo en este dispositivo</small></div></div>
+        <div className="offline-card"><span className="online-dot" /><div><strong>{storageMode === 'cloud' ? 'Cuenta protegida' : 'Modo local'}</strong><small>{storageMode === 'cloud' ? 'Base de datos en la nube' : 'Solo en este dispositivo'}</small></div></div>
         <div className="user-card"><span className="user-avatar">{initials}</span><span><strong>{displayName}</strong><small>{subtitle}</small></span><button className={`user-settings-button ${activePage === 'settings' ? 'active' : ''}`} type="button" title="Ajustes" aria-label="Abrir ajustes" aria-current={activePage === 'settings' ? 'page' : undefined} onClick={() => onNavigate('settings')}><Icon name="settings" size={19} /></button></div>
         <div className="sidebar-version"><span>SolarDesk v1.0</span><span className="sidebar-author"> · © Enrique</span></div>
       </div>

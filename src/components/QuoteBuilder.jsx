@@ -15,7 +15,7 @@ const defaults = {
   otherCosts: '0'
 };
 
-export default function QuoteBuilder({ onSave, quotes, currency, defaultCurrency, settings }) {
+export default function QuoteBuilder({ onSave, quotes, currency, defaultCurrency, settings, storageMode = 'local' }) {
   const [form, setForm] = useState(() => ({ ...defaults, currency: defaultCurrency }));
   const [notice, setNotice] = useState('');
   const [printData, setPrintData] = useState(null);
@@ -143,7 +143,7 @@ export default function QuoteBuilder({ onSave, quotes, currency, defaultCurrency
         </aside>
       </div>
       <div className="panel saved-quotes-panel">
-        <div className="panel-heading"><div><h2>Cotizaciones guardadas</h2><p>Propuestas guardadas en este dispositivo</p></div><span className="count-pill">{quotes.length}</span></div>
+        <div className="panel-heading"><div><h2>Cotizaciones guardadas</h2><p>{storageMode === 'cloud' ? 'Propuestas guardadas en tu cuenta' : 'Propuestas guardadas en este dispositivo'}</p></div><span className="count-pill">{quotes.length}</span></div>
         {!quotes.length ? <EmptyState icon="document" title="Todavía no hay cotizaciones" text="Guarda una estimación para verla aquí." /> : <div className="table-wrap"><table><thead><tr><th>CLIENTE</th><th>FECHA</th><th>PANELES</th><th>SISTEMA</th><th>INVERSIÓN</th><th>ESTADO</th><th></th></tr></thead><tbody>{quotes.map((quote) => <tr key={quote.id}><td><strong>{quote.client}</strong></td><td>{new Intl.DateTimeFormat('es-HN', { dateStyle: 'medium' }).format(new Date(quote.createdAt))}</td><td>{quote.panelCount}</td><td>{Number(quote.capacity).toFixed(1)} kWp</td><td><strong>{money(quote.total, quote.currency || 'HNL')}</strong></td><td><span className="status-badge status-quote"><span />{quote.status}</span></td><td><button className="icon-button" title={`Imprimir cotización de ${quote.client}`} onClick={() => printQuote(quote)}><Icon name="document" size={16} /></button></td></tr>)}</tbody></table></div>}
       </div>
       {printData && <PrintableQuote quote={printData} money={money} settings={settings} />}

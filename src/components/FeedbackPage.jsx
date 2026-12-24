@@ -6,7 +6,7 @@ const categories = ['Opinión', 'Queja', 'Mejora', 'Falla o error'];
 const statuses = ['Pendiente', 'En revisión', 'En desarrollo', 'Implementado', 'No se implementará'];
 const emptyForm = { category: 'Mejora', title: '', description: '' };
 
-export default function FeedbackPage({ feedback, onAdd, onUpdateStatus, onDelete, onExport, onNotify }) {
+export default function FeedbackPage({ feedback, storageMode = 'local', onAdd, onUpdateStatus, onDelete, onExport, onNotify }) {
   const [form, setForm] = useState(emptyForm);
   const [categoryFilter, setCategoryFilter] = useState('Todos');
   const [statusFilter, setStatusFilter] = useState('Todos');
@@ -33,7 +33,7 @@ export default function FeedbackPage({ feedback, onAdd, onUpdateStatus, onDelete
       status: 'Pendiente'
     });
     setForm(emptyForm);
-    onNotify('Opinión guardada en este dispositivo.');
+    onNotify(storageMode === 'cloud' ? 'Opinión agregada; guardando en la nube...' : 'Opinión guardada en este dispositivo.');
   }
 
   function remove(entry) {
@@ -49,7 +49,7 @@ export default function FeedbackPage({ feedback, onAdd, onUpdateStatus, onDelete
         <button className="button button-secondary" type="button" onClick={onExport} disabled={!feedback.length}><Icon name="download" size={16} />Exportar registro</button>
       </div>
 
-      <div className="panel feedback-privacy"><Icon name="lock" size={16} /><p>Los registros se guardan solo en este equipo; no se envían automáticamente. Exporta el registro para compartirlo con Enrique. No incluyas contraseñas ni datos confidenciales de clientes.</p></div>
+      <div className="panel feedback-privacy"><Icon name="lock" size={16} /><p>{storageMode === 'cloud' ? 'Los registros se guardan en la base de datos protegida de tu cuenta.' : 'Los registros se guardan solo en este equipo; no se envían automáticamente.'} Exporta el registro para compartirlo con Enrique. No incluyas contraseñas ni datos confidenciales de clientes.</p></div>
 
       <form className="panel feedback-form" onSubmit={submit}>
         <div className="panel-heading"><div><h2>Registrar una opinión</h2><p>Cuéntanos qué funciona, qué falla o qué convendría cambiar.</p></div><span className="input-icon"><Icon name="message" size={18} /></span></div>

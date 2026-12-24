@@ -31,7 +31,7 @@ export default function HelpPage() {
           <li>Configura tu perfil y define si normalmente cotizas en HNL o USD.</li>
           <li>Registra el cliente, ubicación, etapa y notas del trabajo en Proyectos.</li>
           <li>Reúne el recibo de energía, información solar del sitio y costos reales antes de calcular.</li>
-          <li>Guarda y exporta copias de seguridad periódicamente: los datos se guardan en este dispositivo.</li>
+          <li>Exporta copias de seguridad periódicamente. En escritorio se guardan localmente; en la versión web se guardan en tu base protegida.</li>
         </ol>
         <div className="help-callout"><strong>Modo noche:</strong> usa el botón «Modo noche» de la barra superior. La selección se guarda automáticamente y puedes volver al modo claro desde el mismo botón.</div>
       </article>
@@ -147,14 +147,14 @@ export default function HelpPage() {
         <h2>8. Opiniones y mejoras</h2>
         <p>Usa este apartado para registrar opiniones, quejas, ideas de mejora y fallas. Elige el tipo, escribe un asunto claro y describe el caso. Para reportar una falla, indica los pasos para reproducirla y qué esperabas que ocurriera; evita incluir contraseñas o información confidencial de clientes.</p>
         <ul>
-          <li><strong>Historial:</strong> muestra los registros guardados en este dispositivo, ordenados del más reciente al más antiguo.</li>
+          <li><strong>Historial:</strong> muestra los registros guardados para esta cuenta (web) o en este dispositivo (escritorio), ordenados del más reciente al más antiguo.</li>
           <li><strong>Filtros:</strong> ayudan a encontrar comentarios por tipo y estado.</li>
           <li><strong>Estados:</strong> puedes marcar cada registro como Pendiente, En revisión, En desarrollo, Implementado o No se implementará.</li>
           <li><strong>Exportar registro:</strong> crea un JSON separado que puedes compartir con Enrique; no incluye proyectos, cotizaciones ni ajustes.</li>
-          <li><strong>Eliminar:</strong> borra un registro de este equipo después de pedir confirmación.</li>
+          <li><strong>Eliminar:</strong> borra un registro de la cuenta o dispositivo después de pedir confirmación.</li>
         </ul>
         <div className="help-example"><strong>Ejemplo de mejora</strong><p>Tipo: «Mejora» · Asunto: «Agregar número de factura» · Detalle: «En Cotizaciones, sería útil poder guardar el número de factura relacionado con cada propuesta».</p></div>
-        <p>Los comentarios no se envían por internet ni se sincronizan automáticamente. Para trasladarlos a otra computadora, exporta el registro y comparte el archivo JSON de forma segura.</p>
+        <p>En escritorio, los comentarios no se envían por internet. En web, se guardan en la base de datos de tu cuenta. Las versiones no se sincronizan entre sí; para trasladar los comentarios, exporta el registro y usa el respaldo completo en la otra versión.</p>
       </article>
 
       <article className="panel help-section" id="ajustes">
@@ -167,7 +167,7 @@ export default function HelpPage() {
           <li><strong>Modo noche:</strong> alterna el botón de la barra superior. El tema elegido se guarda con tus preferencias.</li>
           <li><strong>Respaldos:</strong> exporta regularmente el JSON y guárdalo en un lugar seguro. Restaurarlo sustituye los proyectos, cotizaciones y ajustes actuales.</li>
         </ul>
-        <p>SolarDesk guarda la información en este equipo y no sincroniza automáticamente con la nube. Si cambias de computadora, exporta un respaldo y luego restáuralo en el otro equipo.</p>
+        <p>La versión de escritorio guarda la información en este equipo; la versión web la guarda en Supabase vinculada a tu cuenta. No se sincronizan entre sí automáticamente. Para trasladar información entre versiones, exporta un respaldo e impórtalo en la otra.</p>
       </article>
 
       <article className="panel help-section help-safety" id="alcance">
