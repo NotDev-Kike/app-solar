@@ -1,0 +1,34 @@
+{
+  "appId": "com.solardesk.desktop",
+  "productName": "SolarDesk",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "assets/**/*",
+    "electron/**/*",
+    "package.json"
+  ],
+  "asar": true,
+  "win": {
+    "icon": "assets/solardesk.ico",
+    "target": ["nsis", "portable"]
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true
+  },
+  "mac": {
+    "icon": "assets/solardesk.png",
+    "target": "dmg",
+    "category": "public.app-category.productivity"
+  },
+  "linux": {
+    "icon": "assets/solardesk.png",
+    "target": ["AppImage", "deb"],
+    "category": "Utility"
+  }
+}
